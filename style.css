@@ -81,14 +81,13 @@ svg .mat { stroke: #fff; stroke-width: 7; }
 #list li.held { position: relative; z-index: 2; border-radius: 14px; box-shadow: 0 6px 22px rgb(43 18 48 / .35); }
 #list li.held button { transform: none; border-color: transparent; }
 
-/* Player: the colour level drains as the time runs out */
+/* Player */
 #player, #done {
   position: fixed; z-index: 6; inset: 0; overflow: hidden; background: var(--tint, #ffb3c7); color: var(--ink);
   display: flex; flex-direction: column; text-align: center;
   padding: calc(12px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 #player > * { position: relative; width: 100%; max-width: 460px; margin-inline: auto; }
-#player #level { position: absolute; inset: 0; max-width: none; background: rgb(255 255 255 / .42); transform-origin: bottom; transform: scaleY(0); }
 #quit { min-height: 44px; border-radius: 22px; background: rgb(255 255 255 / .55); }
 #time-left { font-weight: 700; font-variant-numeric: tabular-nums; }
 .track { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
@@ -104,11 +103,15 @@ svg .mat { stroke: #fff; stroke-width: 7; }
 .now h2 { margin-top: 2px; font-size: 32px; }
 #phase { min-height: 1.45em; font-weight: 600; }   /* keeps its line when empty, so the name doesn't jump */
 #note { margin-top: 4px; }
-#count { font-size: clamp(76px, 15vh, 132px); font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#player #dial { flex: none; width: clamp(112px, 23vh, 210px); aspect-ratio: 1; margin-block: auto; container-type: size; display: grid; place-items: center; }
+#dial > * { grid-area: 1 / 1; }
+#dial circle { stroke: rgb(43 18 48 / .14); stroke-width: 6; }
+#dial #ring { stroke: var(--ink); transform: rotate(-90deg); transform-origin: center; }
+#count { font-size: 46cqw; font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#count.long { font-size: 36cqw; }
 #figure:empty ~ .now { margin-top: auto; }
-#figure:empty ~ #count { margin-block: auto; font-size: min(52vw, 30vh, 230px); }
+#player #figure:empty ~ #dial { width: min(72vw, 37vh, 320px); }
 .paused #count { opacity: .45; }
-#figure:not(:empty) ~ #count { margin-block: auto; }
 #next { min-height: 26px; margin-block: 4px 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .controls { display: grid; grid-template-columns: 64px 1fr 64px; gap: 14px; align-items: center; }
 #back, #skip { height: 64px; padding: 18px; border-radius: 50%; background: rgb(255 255 255 / .6); }
@@ -164,12 +167,13 @@ dialog .heading { margin-top: 24px; color: var(--text); font-size: 17px; font-we
   border-radius: 28px; background: var(--ink); color: #fff; box-shadow: 0 0 0 1px #fff3;
 }
 #toast button { background: #ffd35c; color: var(--ink); }
-@media (max-height: 620px) { .now { margin-top: 10px; } .now h2 { font-size: 26px; margin-top: 0; } #figure { margin-top: 10px; } #count { font-size: 64px; } }
+@media (max-height: 620px) { .now { margin-top: 10px; } .now h2 { font-size: 26px; margin-top: 0; } #figure { margin-top: 10px; } }
 @media (orientation: landscape) and (max-height: 500px) {   /* phone on its side: photo left, the rest right */
   #player:not(:has(#figure:empty)) { padding-left: 50%; }
   #player #figure { position: absolute; left: max(20px, env(safe-area-inset-left)); top: 20px; bottom: 34px; width: calc(50% - max(20px, env(safe-area-inset-left)) - 20px); max-width: none; max-height: none; margin: 0; }
   #player .now { margin-top: auto; }
-  #player #count, #player #figure:empty ~ #count { margin-block: auto; font-size: 72px; }
+  #player #dial, #player #figure:empty ~ #dial { width: 96px; }
+  #player #next { margin-block: 0 8px; }
   #player #figure:empty ~ .now { margin-top: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

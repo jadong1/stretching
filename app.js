@@ -6,8 +6,13 @@ const DONE_FIGURE = '<svg viewBox="16 8 172 140" aria-hidden="true"><path class=
   '<path d="M93 92L88 138M107 92L112 138"/><path class="body" d="M100 86Q101 70 113 59"/><path d="M108 54Q116 18 158 24"/><circle class="head" cx="131" cy="41" r="13"/></svg>';
 
 // ---------- Saved on this phone only ----------
-const state = { routines: null, gap: 5, sound: true, voice: true };
+const state = { routines: null, gap: 5, cue: '', voice: true };
 try { Object.assign(state, JSON.parse(localStorage.getItem('stretch') || '{}')); } catch { /* start fresh */ }
+// How the timer signals: 'spoken' words that dip other apps' music, or 'chimes' that go on in other apps
+const CUES = ['spoken', 'chimes', 'none'];
+const cueOf = s => (CUES.includes(s.cue) ? s.cue : s.sound === false ? 'none' : 'spoken');   // `sound` is from older versions
+state.cue = cueOf(state);
+delete state.sound;
 if (!state.routines) {
   // First run starts empty. A routine saved by the first version of the app is carried over.
   const lower = ['quad', 'fold', 'lunge', 'seated'];
@@ -437,15 +442,24 @@ $('f-link').addEventListener('paste', () => setTimeout(useLink));
 $('f-link').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); useLink(); } };
 
 // ---------- Settings ----------
+function explainCue() {
+  $('cue-help').textContent = {
+    spoken: 'Says Go, 3, 2, 1 and Done. Your music gets quieter while it speaks. You won\'t hear it while you\'re in another app.',
+    chimes: 'Chimes keep sounding on silent and while you\'re in another app, but other music stops.',
+    none: 'The timer stays silent. It still keeps time while you\'re in another app.',
+  }[state.cue];
+}
 $('open-settings').onclick = () => {
   $('s-gap').value = state.gap;
-  $('s-sound').checked = state.sound;
+  $('s-cue').value = state.cue;
+  explainCue();
   $('s-voice').checked = state.voice;
   $('settings').showModal();
 };
 $('settings').onchange = () => {
   state.gap = Number($('s-gap').value);
-  state.sound = $('s-sound').checked;
+  state.cue = $('s-cue').value;
+  explainCue();
   state.voice = $('s-voice').checked;
   save();
   renderHome();
@@ -500,7 +514,7 @@ function readBackup(text) {
         items: (Array.isArray(r?.items) ? r.items : []).map(it => ({ ...stretch(it), lib: str(it?.lib, 40) })),
       })),
       library: b.state.library.map(it => ({ ...stretch(it), id: str(it?.id, 40) || newId() })),
-      gap: [3, 5, 10, 15, 20].includes(gap) ? gap : 5, sound: b.state.sound !== false, voice: b.state.voice !== false,
+      gap: [3, 5, 10, 15, 20].includes(gap) ? gap : 5, cue: cueOf(b.state), voice: b.state.voice !== false,
     },
   };
 }
@@ -610,7 +624,7 @@ function lockScreen(on) {
 function say(text) {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
-  if (state.voice && text) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  if (text) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
 }
 async function keepAwake(on) {
   try {
@@ -637,7 +651,7 @@ function start() {
       total += length;
     }
   });
-  run = { steps, phases, total, now: null, base: 0, since: Date.now(), paused: false, shown: null, sound: state.sound, heard: 0, sought: 0 };
+  run = { steps, phases, total, now: null, base: 0, since: Date.now(), paused: false, shown: null, sound: state.cue === 'chimes', spoken: state.cue === 'spoken', heard: 0, sought: 0 };
   $('bars').replaceChildren(...routine().items.map(() => {
     const bar = document.createElement('i');
     bar.append(document.createElement('b'));
@@ -670,9 +684,13 @@ function setClock(pos) {
   Object.assign(run, { base: pos, since: Date.now() });
 }
 function enter(now) {
-  const newStep = run.now?.at !== now.at, s = run.steps[now.at];
+  const before = run.now, newStep = before?.at !== now.at, s = run.steps[now.at];
+  // True when the timer ran on into this part, not after Skip, Back or time in another app
+  const ranOn = before && run.phases.indexOf(now) === run.phases.indexOf(before) + 1 && position() - now.begin < 1;
   Object.assign(run, { now, shown: null });
-  $('player').style.setProperty('--tint', tint(s));
+  const colour = s.area === 'lower' ? '#c7ddec' : '#ffbea9';   // lighter than the lists, as it fills the screen
+  $('player').style.setProperty('--tint', colour);
+  barColour(colour, true);
   $('progress').textContent = `${s.i + 1} of ${routine().items.length}`;
   $('phase').textContent = now.phase === 'hold' ? s.side : s.side ? `Get ready, ${s.side.toLowerCase()}` : 'Get ready';
   $('name').textContent = s.name;
@@ -682,7 +700,12 @@ function enter(now) {
   $('figure').replaceChildren(pic);
   const n = run.steps[now.at + 1];
   $('next').textContent = !n ? 'Last one' : n.i === s.i ? 'Next: right side' : `Next: ${n.name}`;
-  if (now.phase === 'ready' || newStep) say([s.side === 'Right side' ? '' : s.name, s.side].filter(Boolean).join('. '));
+  const words = [];
+  if (run.spoken && ranOn) words.push(now.phase === 'hold' ? 'Go' : 'Done');
+  // An iPhone only lets the app speak later if it first speaks when Start is tapped
+  if (run.spoken && !state.voice && !before && now === run.phases[0]) words.push('Get ready');
+  if (state.voice && (now.phase === 'ready' || newStep)) words.push(s.side === 'Right side' ? '' : s.name, s.side);
+  if (words.some(Boolean)) say(words.filter(Boolean).join('. '));
   if (run.sound && 'mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: s.name, artist: $('phase').textContent || $('progress').textContent, album: routine().name });
   }
@@ -692,16 +715,6 @@ function timeLeft(secs) {
   const n = Math.ceil(secs);
   return n >= 60 ? `${Math.ceil(n / 60)} min left` : `${n} sec left`;
 }
-// The level drains from the very top of the screen. The page starts below the clock, so the strip there
-// is coloured to match: light while the level covers it, then the stretch's own colour once it has passed.
-function drawLevel(full) {
-  const strip = navigator.standalone ? Math.min(70, Math.max(0, screen.height - innerHeight)) : 0;
-  const top = (1 - full) * (innerHeight + strip);   // how far down the screen the level starts
-  $('level').style.transform = `scaleY(${Math.min(1, 1 - (top - strip) / innerHeight)})`;
-  const light = strip ? Math.round(8 * Math.max(0, 1 - top / strip)) / 8 : full === 1 ? 1 : 0;
-  const base = run.steps[run.now.at].area === 'lower' ? [159, 196, 222] : [255, 143, 107];
-  barColour(`rgb(${base.map(c => Math.round(c + (255 - c) * 0.42 * light)).join(', ')})`, true);
-}
 function draw(left) {
   const pos = run.now.begin + run.now.length - left;
   $('time-left').textContent = timeLeft(run.total - pos);
@@ -709,10 +722,15 @@ function draw(left) {
     $('bars').children[i].firstChild.style.transform = `scaleX(${Math.min(1, Math.max(0, (pos - begin) / (end - begin)))})`;
   });
   const n = Math.max(0, Math.ceil(left));
-  drawLevel(run.now.phase === 'hold' ? Math.max(0, left / run.now.length) : 1);
+  // The ring fills clockwise during a stretch, and is empty while getting ready
+  const filled = run.now.phase === 'hold' ? Math.min(1, Math.max(0, 1 - left / run.now.length)) : 0;
+  $('ring').style.strokeDasharray = `${filled * 100} 200`;
+  $('ring').style.opacity = filled ? 1 : 0;   // a round line end would show as a dot
   if (n === run.shown) return;
+  if (run.spoken && run.now.phase === 'hold' && n > 0 && n <= 3 && run.shown === n + 1) say(String(n));
   run.shown = n;
   $('count').textContent = n;
+  $('count').classList.toggle('long', n > 99);
 }
 // Small differences follow the track, so chimes and numbers match. Big ones move the track to the clock.
 function matchTrack() {
@@ -781,8 +799,9 @@ function stop() {
   }, 1500);
 }
 function complete() {
+  const speak = state.voice || run.spoken;
   stop();
-  say('All done');
+  if (speak) say('All done');
   $('done-figure').innerHTML = DONE_FIGURE;
   $('done-text').textContent = `${routine().items.length} ${routine().items.length === 1 ? 'stretch' : 'stretches'} finished.`;
   show('done');

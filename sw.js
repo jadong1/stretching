@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens without internet.
 // Change VERSION whenever any file changes, so phones pick up the update.
-const VERSION = 'stretch-11';
+const VERSION = 'stretch-13';
 const FILES = ['./', 'style.css', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
