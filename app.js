@@ -521,6 +521,10 @@ $('restore-ask').querySelector('form').onsubmit = async () => {
 
 // ---------- Sound, voice, screen ----------
 let audio, lock;
+// 'playback' makes an iPhone treat the chimes like music, so they sound with the ringer off (iOS 17 or later)
+function mediaSound(on) {
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch { /* not supported */ }
+}
 function chime(freq, secs = 0.5) {
   if (!state.sound || !audio) return;
   if (audio.state !== 'running') audio.resume();
@@ -552,6 +556,7 @@ async function keepAwake(on) {
 let run = null, frame;
 function start() {
   if (state.sound) {
+    mediaSound(true);
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     audio.resume();
   }
@@ -616,6 +621,11 @@ function stop() {
   cancelAnimationFrame(frame);
   $('pause').textContent = 'Pause';
   keepAwake(false);
+  setTimeout(() => {   // once the last chime has rung, let other apps have the sound back
+    if (run) return;
+    audio?.suspend();
+    mediaSound(false);
+  }, 1500);
 }
 function complete() {
   stop();
