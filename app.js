@@ -161,7 +161,7 @@ function nameRoutine(i) {
   naming = i;
   $('routine-title').textContent = i < 0 ? 'New routine' : 'Edit routine';
   $('r-name').value = i < 0 ? '' : state.routines[i].name;
-  $('r-remove').hidden = i < 0;
+  $('r-remove').hidden = $('r-copy').hidden = i < 0;
   $('routine-editor').showModal();
 }
 $('new-routine').onclick = () => nameRoutine(-1);
@@ -173,6 +173,21 @@ $('routine-editor').querySelector('form').onsubmit = () => {
   else state.routines[naming].name = name;
   save();
   openRoutine(naming);
+};
+// A copy has its own order, times and sides. Its stretches still come from My stretches.
+function copyName(name) {
+  const base = name.replace(/ copy( \d+)?$/, '').slice(0, 32), taken = state.routines.map(r => r.name);
+  let next = `${base} copy`;
+  for (let n = 2; taken.includes(next); n++) next = `${base} copy ${n}`;
+  return next;
+}
+$('r-copy').onclick = () => {
+  const from = state.routines[naming], copy = { ...structuredClone(from), name: copyName(from.name) };
+  $('routine-editor').close();
+  state.routines.splice(naming + 1, 0, copy);
+  save();
+  openRoutine(naming + 1);
+  offerUndo(`Made ${copy.name}`, () => { state.routines = state.routines.filter(r => r !== copy); save(); show('home'); });
 };
 $('r-remove').onclick = () => {
   const at = naming, [gone] = state.routines.splice(at, 1);
@@ -520,22 +535,77 @@ $('restore-ask').querySelector('form').onsubmit = async () => {
 };
 
 // ---------- Sound, voice, screen ----------
-let audio, lock;
+// The chimes for a whole routine are one long audio track, silent in between, because an
+// iPhone keeps a playing track going when you switch apps but stops ordinary timers and beeps.
+const RATE = 8000;
+const track = new Audio();
+let lock;
 // 'playback' makes an iPhone treat the chimes like music, so they sound with the ringer off (iOS 17 or later)
 function mediaSound(on) {
   try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch { /* not supported */ }
 }
-function chime(freq, secs = 0.5) {
-  if (!state.sound || !audio) return;
-  if (audio.state !== 'running') audio.resume();
-  const osc = audio.createOscillator(), vol = audio.createGain(), t = audio.currentTime;
-  osc.frequency.value = freq;
-  vol.gain.setValueAtTime(0.0001, t);
-  vol.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
-  vol.gain.exponentialRampToValueAtTime(0.0001, t + secs);
-  osc.connect(vol).connect(audio.destination);
-  osc.start(t);
-  osc.stop(t + secs);
+function tone(freq, secs) {
+  const out = new Int16Array(Math.round(secs * RATE)), rise = 0.02;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    const vol = t < rise ? 0.0001 * 4000 ** (t / rise) : 0.4 * 4000 ** -((t - rise) / (secs - rise));
+    out[i] = Math.sin(2 * Math.PI * freq * t) * vol * 32767;
+  }
+  return out;
+}
+// Every chime in a routine as { at, freq, secs }, in order.
+function chimesFor(phases) {
+  return phases.filter(p => p.phase === 'hold').flatMap(p => {
+    const end = p.begin + p.length;
+    return [{ at: p.begin, freq: 660, secs: 0.5 },
+      ...[3, 2, 1].filter(n => n < p.length).map(n => ({ at: end - n, freq: 520, secs: 0.15 })),
+      { at: end, freq: 880, secs: 0.9 }];
+  });
+}
+function buildTrack(phases, total) {
+  const size = Math.round((total + 1.5) * RATE), second = new Int16Array(RATE), parts = [];
+  let pos = 0;
+  const silence = until => {
+    while (pos < until) { const n = Math.min(RATE, until - pos); parts.push(second.subarray(0, n)); pos += n; }
+  };
+  const list = chimesFor(phases);
+  list.forEach((c, i) => {
+    silence(Math.round(c.at * RATE));
+    const room = i + 1 < list.length ? Math.round(list[i + 1].at * RATE) - pos : Infinity;
+    const sound = tone(c.freq, c.secs).subarray(0, room);
+    parts.push(sound);
+    pos += sound.length;
+  });
+  silence(size);
+  const head = new DataView(new ArrayBuffer(44));
+  const text = (at, str) => [...str].forEach((ch, i) => head.setUint8(at + i, ch.charCodeAt(0)));
+  text(0, 'RIFF'); head.setUint32(4, 36 + size * 2, true); text(8, 'WAVEfmt ');
+  head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+  head.setUint32(24, RATE, true); head.setUint32(28, RATE * 2, true);
+  head.setUint16(32, 2, true); head.setUint16(34, 16, true);
+  text(36, 'data'); head.setUint32(40, size * 2, true);
+  return new Blob([head, ...parts], { type: 'audio/wav' });
+}
+function unloadTrack() {
+  if (track.src) URL.revokeObjectURL(track.src);
+  track.pause();
+  track.removeAttribute('src');
+  track.load();
+}
+function playTrack() {
+  if (!run?.sound) return;
+  if (Math.abs(track.currentTime - position()) > 0.3) track.currentTime = position();
+  track.play().catch(() => { /* the next tap tries again */ });
+}
+// Name, Pause and Skip on the lock screen
+function lockScreen(on) {
+  const media = navigator.mediaSession;
+  if (!media) return;
+  const does = { play: () => pause(false), pause: () => pause(true), nexttrack: skip, previoustrack: back };
+  for (const [name, fn] of Object.entries(does)) {
+    try { media.setActionHandler(name, on ? fn : null); } catch { /* not supported */ }
+  }
+  if (!on) { media.metadata = null; media.playbackState = 'none'; }
 }
 function say(text) {
   if (!('speechSynthesis' in window)) return;
@@ -552,78 +622,161 @@ async function keepAwake(on) {
 }
 
 // ---------- Player ----------
-// run.left is the time left in the current phase; it only counts while not paused.
-let run = null, frame;
+// The real clock decides where the routine is, so it is still right after time in another app.
+// run.base is the position in seconds at the moment run.since; it only moves on while not paused.
+let run = null, frame, ticker;
 function start() {
-  if (state.sound) {
-    mediaSound(true);
-    audio ||= new (window.AudioContext || window.webkitAudioContext)();
-    audio.resume();
-  }
   const steps = routine().items.flatMap((it, i) =>
     (it.sides ? ['Left side', 'Right side'] : ['']).map(side => ({ ...it, side, i })));
-  run = { steps, at: 0, phase: 'ready', left: 0, paused: false, last: 0, shown: null };
+  const phases = [];
+  let total = 0;
+  steps.forEach((s, at) => {
+    for (const phase of ['ready', 'hold']) {
+      const length = phase === 'ready' ? state.gap : s.secs;
+      phases.push({ at, phase, begin: total, length });
+      total += length;
+    }
+  });
+  run = { steps, phases, total, now: null, base: 0, since: Date.now(), paused: false, shown: null, sound: state.sound, heard: 0, sought: 0 };
+  $('bars').replaceChildren(...routine().items.map(() => {
+    const bar = document.createElement('i');
+    bar.append(document.createElement('b'));
+    return bar;
+  }));
+  run.spans = routine().items.map((_, i) => {
+    const mine = phases.filter(p => steps[p.at].i === i), last = mine.at(-1);
+    return { begin: mine[0].begin, end: last.begin + last.length };
+  });
   $('toast').hidden = true;   // the Undo bar must not cover the controls
   show('player');
-  enter(0);
+  unloadTrack();
+  if (run.sound) {
+    mediaSound(true);
+    track.src = URL.createObjectURL(buildTrack(phases, total));
+    lockScreen(true);
+    playTrack();
+  }
+  refresh();
   keepAwake(true);
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(tick);
+  clearInterval(ticker);
+  ticker = setInterval(refresh, 250);   // animation frames stop while another app is open
 }
-function enter(at, phase = 'ready') {
-  const s = run.steps[at];
-  Object.assign(run, { at, phase, length: phase === 'ready' ? state.gap : s.secs, last: Date.now(), shown: null });
-  run.left = run.length;
+function position() {
+  return run.base + (run.paused ? 0 : Math.max(0, Date.now() - run.since) / 1000);
+}
+function setClock(pos) {
+  Object.assign(run, { base: pos, since: Date.now() });
+}
+function enter(now) {
+  const newStep = run.now?.at !== now.at, s = run.steps[now.at];
+  Object.assign(run, { now, shown: null });
   $('player').style.setProperty('--tint', tint(s));
   $('progress').textContent = `${s.i + 1} of ${routine().items.length}`;
-  $('phase').textContent = [phase === 'ready' ? 'Get ready' : 'Hold', s.side.toLowerCase()].filter(Boolean).join(', ');
+  $('phase').textContent = now.phase === 'hold' ? s.side : s.side ? `Get ready, ${s.side.toLowerCase()}` : 'Get ready';
   $('name').textContent = s.name;
   $('note').textContent = s.note;
-  $('figure').replaceChildren(photoImg(photoOf(s.photo), s.name));
-  const n = run.steps[at + 1];
+  const pic = photoImg(photoOf(s.photo), s.name);
+  if (pic) pic.onload = () => pic.style.setProperty('--shape', pic.naturalWidth / pic.naturalHeight || 1);
+  $('figure').replaceChildren(pic);
+  const n = run.steps[now.at + 1];
   $('next').textContent = !n ? 'Last one' : n.i === s.i ? 'Next: right side' : `Next: ${n.name}`;
-  if (phase === 'ready') say([s.side === 'Right side' ? '' : s.name, s.side].filter(Boolean).join('. '));
-  draw();
+  if (now.phase === 'ready' || newStep) say([s.side === 'Right side' ? '' : s.name, s.side].filter(Boolean).join('. '));
+  if (run.sound && 'mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: s.name, artist: $('phase').textContent || $('progress').textContent, album: routine().name });
+  }
 }
-function draw() {
-  const n = Math.max(0, Math.ceil(run.left));
-  $('level').style.transform = `scaleY(${run.phase === 'hold' ? Math.max(0, run.left / run.length) : 1})`;
+// Whole routine, including the time to get into position
+function timeLeft(secs) {
+  const n = Math.ceil(secs);
+  return n >= 60 ? `${Math.ceil(n / 60)} min left` : `${n} sec left`;
+}
+// The level drains from the very top of the screen. The page starts below the clock, so the strip there
+// is coloured to match: light while the level covers it, then the stretch's own colour once it has passed.
+function drawLevel(full) {
+  const strip = navigator.standalone ? Math.min(70, Math.max(0, screen.height - innerHeight)) : 0;
+  const top = (1 - full) * (innerHeight + strip);   // how far down the screen the level starts
+  $('level').style.transform = `scaleY(${Math.min(1, 1 - (top - strip) / innerHeight)})`;
+  const light = strip ? Math.round(8 * Math.max(0, 1 - top / strip)) / 8 : full === 1 ? 1 : 0;
+  const base = run.steps[run.now.at].area === 'lower' ? [159, 196, 222] : [255, 143, 107];
+  barColour(`rgb(${base.map(c => Math.round(c + (255 - c) * 0.42 * light)).join(', ')})`, true);
+}
+function draw(left) {
+  const pos = run.now.begin + run.now.length - left;
+  $('time-left').textContent = timeLeft(run.total - pos);
+  run.spans.forEach(({ begin, end }, i) => {
+    $('bars').children[i].firstChild.style.transform = `scaleX(${Math.min(1, Math.max(0, (pos - begin) / (end - begin)))})`;
+  });
+  const n = Math.max(0, Math.ceil(left));
+  drawLevel(run.now.phase === 'hold' ? Math.max(0, left / run.now.length) : 1);
   if (n === run.shown) return;
-  if (run.shown !== null && run.phase === 'hold' && n > 0 && n <= 3) chime(520, 0.15);
   run.shown = n;
   $('count').textContent = n;
 }
-function tick() {
+// Small differences follow the track, so chimes and numbers match. Big ones move the track to the clock.
+function matchTrack() {
+  const heard = track.currentTime, moving = heard !== run.heard;
+  run.heard = heard;
+  if (!run.sound || run.paused || track.paused || track.seeking || !moving) return;
+  const gap = Math.abs(position() - heard);
+  if (gap > 1.5) {
+    if (Date.now() - run.sought > 2000) { run.sought = Date.now(); track.currentTime = position(); }
+  } else if (gap > 0.15) setClock(Math.max(heard, run.now?.begin ?? 0));
+}
+function refresh() {
   if (!run) return;
-  const now = Date.now();
-  if (!run.paused) {
-    run.left -= Math.max(0, now - run.last) / 1000;
-    run.last = now;
-    if (run.left > 0) draw();
-    else if (run.phase === 'ready') { chime(660); enter(run.at, 'hold'); }
-    else { chime(880, 0.9); next(); }
-  }
+  matchTrack();
+  const pos = position();
+  if (pos >= run.total) { complete(); return; }
+  const now = run.phases.findLast(p => p.begin <= pos);
+  if (now !== run.now) enter(now);
+  draw(now.begin + now.length - pos);
+}
+function tick() {
+  refresh();
   if (run) frame = requestAnimationFrame(tick);
 }
-function next() {
-  if (run.at + 1 < run.steps.length) enter(run.at + 1); else complete();
+function goTo(at) {
+  if (at >= run.steps.length) { complete(); return; }
+  setClock(run.phases[at * 2].begin);
+  run.now = null;
+  if (run.sound) { track.currentTime = run.base; playTrack(); }
+  refresh();
 }
 function pause(on) {
   if (!run || run.paused === on) return;
+  setClock(position());
   run.paused = on;
-  run.last = Date.now();
   $('pause').textContent = on ? 'Resume' : 'Pause';
-  if (on) say(''); else audio?.resume();
+  $('player').classList.toggle('paused', on);
+  if (on) { say(''); track.pause(); } else playTrack();
+  if (run.sound && navigator.mediaSession) navigator.mediaSession.playbackState = on ? 'paused' : 'playing';
   keepAwake(!on);
 }
+function skip() {
+  if (!run) return;
+  pause(false);
+  goTo(run.now.at + 1);
+}
+function back() {
+  if (!run) return;
+  pause(false);
+  const early = run.now.phase === 'ready' || position() - run.now.begin < 3;
+  goTo(early ? Math.max(0, run.now.at - 1) : run.now.at);
+}
 function stop() {
+  if (track.currentTime < run.total - 0.5) track.pause();   // otherwise the last chime is still ringing
   run = null;
   cancelAnimationFrame(frame);
+  clearInterval(ticker);
   $('pause').textContent = 'Pause';
+  $('player').classList.remove('paused');
   keepAwake(false);
   setTimeout(() => {   // once the last chime has rung, let other apps have the sound back
     if (run) return;
-    audio?.suspend();
+    unloadTrack();
+    lockScreen(false);
     mediaSound(false);
   }, 1500);
 }
@@ -634,7 +787,21 @@ function complete() {
   $('done-text').textContent = `${routine().items.length} ${routine().items.length === 1 ? 'stretch' : 'stretches'} finished.`;
   show('done');
 }
+// The strip behind the clock and battery. An iPhone takes its colour from #cap, but only looks again when
+// a fixed element is added, so each new colour needs a new element. `clear` keeps it invisible in the page.
+let barNow = '';
+function barColour(colour, clear) {
+  if (barNow === colour + clear) return;
+  barNow = colour + clear;
+  document.querySelector('meta[name=theme-color]').content = colour;
+  const cap = document.createElement('div');
+  cap.id = 'cap';
+  cap.classList.toggle('clear', !!clear);
+  cap.style.backgroundColor = colour;
+  $('cap').replaceWith(cap);
+}
 function show(id) {
+  if (id !== 'player') barColour(id === 'done' ? '#ffd35c' : '#ffb3c7', id === 'done');
   for (const s of ['home', 'routine', 'library', 'player', 'done']) $(s).hidden = s !== id;
   if (id === 'home') renderHome();
   if (id === 'routine') renderRoutine();
@@ -642,17 +809,23 @@ function show(id) {
 }
 $('start').onclick = start;
 $('pause').onclick = () => pause(!run.paused);
-$('skip').onclick = () => { pause(false); next(); };
-$('back').onclick = () => {
-  pause(false);
-  const early = run.phase === 'ready' || run.length - run.left < 3;
-  enter(early ? Math.max(0, run.at - 1) : run.at);
-};
+$('skip').onclick = skip;
+$('back').onclick = back;
 $('quit').onclick = () => { stop(); say(''); show('routine'); };
 $('finish').onclick = () => show('routine');
+// Switching apps doesn't pause. Coming back catches up with the clock.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause(true);   // a call or a locked phone never eats into a stretch
+  if (document.hidden || !run) return;
+  refresh();
+  if (run && !run.paused) { playTrack(); keepAwake(true); }
 });
+document.addEventListener('pointerdown', () => {
+  if (run?.sound && !run.paused && track.paused && !track.ended) playTrack();
+});
+// The iPhone stopped the sound while the app is on screen, such as headphones coming out: pause too.
+track.addEventListener('pause', () => setTimeout(() => {
+  if (run?.sound && !run.paused && track.paused && !track.ended && !document.hidden) pause(true);
+}, 1000));
 
 // ---------- Offline ----------
 const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

@@ -44,7 +44,12 @@ svg .mat { stroke: #fff; stroke-width: 7; }
 /* Photos */
 .rows .photo { border-radius: 9px; }
 .photo { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-#hero-figure .photo, #figure .photo { width: auto; max-width: 100%; margin: auto; object-fit: contain; border-radius: 20px; }
+#hero-figure .photo { width: auto; max-width: 100%; margin: auto; object-fit: contain; border-radius: 20px; }
+
+/* A strip in the header's colour behind the clock and battery, so rows never scroll under the Dynamic Island.
+   iPhones also take the colour of the status bar from it. */
+#cap { position: fixed; z-index: 5; inset: 0 0 auto; height: max(12px, env(safe-area-inset-top)); background-color: #ffb3c7; pointer-events: none; }
+#cap.clear { z-index: 7; -webkit-background-clip: text; background-clip: text; }
 
 /* Home */
 .page header {
@@ -78,22 +83,36 @@ svg .mat { stroke: #fff; stroke-width: 7; }
 
 /* Player: the colour level drains as the time runs out */
 #player, #done {
-  position: fixed; inset: 0; overflow: hidden; background: var(--tint, #ffb3c7); color: var(--ink);
+  position: fixed; z-index: 6; inset: 0; overflow: hidden; background: var(--tint, #ffb3c7); color: var(--ink);
   display: flex; flex-direction: column; text-align: center;
-  padding: calc(8px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+  padding: calc(12px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
-#player > * { position: relative; }
-#player #level { position: absolute; inset: 0; background: rgb(255 255 255 / .42); transform-origin: bottom; transform: scaleY(0); }
-#progress { font-weight: 600; }
-.now { min-height: 116px; margin-top: 6px; }
-.now h2 { font-size: 34px; }
-#phase { font-weight: 700; }
-#note { margin-top: 6px; }
-#figure { flex: 1 1 0; min-height: 0; max-height: 380px; margin: auto 0; }
-#count { font-size: clamp(76px, 17vh, 150px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-#next { min-height: 26px; margin: 6px 0 14px; font-weight: 600; }
-.controls { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 12px; align-items: center; width: 100%; max-width: 460px; margin: 0 auto; }
-#back, #skip { background: rgb(255 255 255 / .6); }
+#player > * { position: relative; width: 100%; max-width: 460px; margin-inline: auto; }
+#player #level { position: absolute; inset: 0; max-width: none; background: rgb(255 255 255 / .42); transform-origin: bottom; transform: scaleY(0); }
+#quit { min-height: 44px; border-radius: 22px; background: rgb(255 255 255 / .55); }
+#time-left { font-weight: 700; font-variant-numeric: tabular-nums; }
+.track { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+#progress { flex: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#bars { flex: 1; display: flex; gap: 4px; }
+#bars i { flex: 1; height: 5px; border-radius: 3px; overflow: hidden; background: rgb(43 18 48 / .18); }
+#bars b { display: block; height: 100%; border-radius: 3px; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+#figure { flex: 1 1 0; min-height: 0; max-height: 250px; margin-block: auto; container-type: size; display: grid; place-items: center; }
+/* --shape is the photo's width divided by its height, so the whole pose shows with neat corners */
+#figure .photo { width: min(80cqw, 100cqh * var(--shape, 1)); height: auto; aspect-ratio: var(--shape, 1); border-radius: 24px; }
+#figure:empty { display: none; }
+.now { margin-top: 12px; }
+.now h2 { margin-top: 2px; font-size: 32px; }
+#phase { min-height: 1.45em; font-weight: 600; }   /* keeps its line when empty, so the name doesn't jump */
+#note { margin-top: 4px; }
+#count { font-size: clamp(76px, 15vh, 132px); font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+#figure:empty ~ .now { margin-top: auto; }
+#figure:empty ~ #count { margin-block: auto; font-size: min(52vw, 30vh, 230px); }
+.paused #count { opacity: .45; }
+#figure:not(:empty) ~ #count { margin-block: auto; }
+#next { min-height: 26px; margin-block: 4px 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.controls { display: grid; grid-template-columns: 64px 1fr 64px; gap: 14px; align-items: center; }
+#back, #skip { height: 64px; padding: 18px; border-radius: 50%; background: rgb(255 255 255 / .6); }
+.controls svg * { fill: var(--ink); stroke-width: 2.5; }
 #done { justify-content: center; gap: 12px; background: #ffd35c; }
 #done h2 { font-size: 40px; }
 #done-figure { height: 36vh; }
@@ -130,7 +149,8 @@ dialog .area input[type=radio] { position: absolute; inset: 0; width: 100%; heig
 #credit { margin-top: 6px; overflow-wrap: anywhere; }
 .row.two { grid-template-columns: 1fr 1fr; margin-top: 8px; }
 #drop-photo, #r-cancel { margin-top: 8px; }
-#r-remove, #restore-yes, #picker-new { margin-top: 24px; }
+#r-copy, #restore-yes, #picker-new { margin-top: 24px; }
+#r-remove { margin-top: 8px; }
 #restore-no { margin-top: 8px; }
 dialog .heading { margin-top: 24px; color: var(--text); font-size: 17px; font-weight: 600; }
 .link { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
@@ -144,5 +164,12 @@ dialog .heading { margin-top: 24px; color: var(--text); font-size: 17px; font-we
   border-radius: 28px; background: var(--ink); color: #fff; box-shadow: 0 0 0 1px #fff3;
 }
 #toast button { background: #ffd35c; color: var(--ink); }
-@media (max-height: 620px) { .now { min-height: 90px; } .now h2 { font-size: 26px; } }
+@media (max-height: 620px) { .now { margin-top: 10px; } .now h2 { font-size: 26px; margin-top: 0; } #figure { margin-top: 10px; } #count { font-size: 64px; } }
+@media (orientation: landscape) and (max-height: 500px) {   /* phone on its side: photo left, the rest right */
+  #player:not(:has(#figure:empty)) { padding-left: 50%; }
+  #player #figure { position: absolute; left: max(20px, env(safe-area-inset-left)); top: 20px; bottom: 34px; width: calc(50% - max(20px, env(safe-area-inset-left)) - 20px); max-width: none; max-height: none; margin: 0; }
+  #player .now { margin-top: auto; }
+  #player #count, #player #figure:empty ~ #count { margin-block: auto; font-size: 72px; }
+  #player #figure:empty ~ .now { margin-top: 10px; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

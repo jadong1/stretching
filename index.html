@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="cap"></div>
 
 <main id="home" class="page">
   <header>
@@ -37,7 +38,7 @@
   <header>
     <div class="top">
       <button id="to-routines" class="plain">Routines</button>
-      <button id="edit-routine" class="plain">Rename or delete</button>
+      <button id="edit-routine" class="plain">Edit routine</button>
     </div>
     <h1 id="routine-name"></h1>
     <div id="hero-figure"></div>
@@ -68,21 +69,25 @@
 <main id="player" hidden>
   <div id="level"></div>
   <div class="top">
-    <button id="quit" class="plain">End</button>
-    <span id="progress"></span>
+    <button id="quit">End</button>
+    <span id="time-left"></span>
   </div>
+  <div class="track">
+    <span id="progress"></span>
+    <div id="bars" aria-hidden="true"></div>
+  </div>
+  <div id="figure"></div>
   <div class="now">
     <p id="phase"></p>
     <h2 id="name"></h2>
     <p id="note"></p>
   </div>
-  <div id="figure"></div>
   <div id="count" role="timer"></div>
   <p id="next"></p>
   <div class="controls">
-    <button id="back">Back</button>
+    <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6v12l-9-6zM6 6v12"/></svg></button>
     <button id="pause" class="big">Pause</button>
-    <button id="skip">Skip</button>
+    <button id="skip" aria-label="Skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6v12l9-6zM18 6v12"/></svg></button>
   </div>
 </main>
 
@@ -140,6 +145,7 @@
     <div class="top"><h2 id="routine-title"></h2><button class="plain">Save</button></div>
     <label for="r-name">Name</label>
     <input id="r-name" maxlength="40" autocomplete="off" required>
+    <button type="button" id="r-copy" class="wide">Duplicate this routine</button>
     <button type="button" id="r-remove" class="wide">Delete this routine</button>
     <button type="button" id="r-cancel" class="wide">Cancel</button>
   </form>
@@ -156,7 +162,7 @@
     </select>
     <label class="switch" for="s-sound">Chimes<input id="s-sound" type="checkbox"></label>
     <label class="switch" for="s-voice">Say each stretch out loud<input id="s-voice" type="checkbox"></label>
-    <p>Chimes sound even when your iPhone is on silent. They may pause music from other apps.</p>
+    <p>Chimes sound on silent and while you use other apps. They may pause your music. With chimes off, a routine still keeps time, but makes no sound in other apps.</p>
     <p class="heading">Backup</p>
     <div class="row two">
       <button type="button" id="backup">Back up</button>
