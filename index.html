@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stretch</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stretch">
+<meta name="theme-color" content="#ffb3c7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="home" class="page">
+  <header>
+    <div class="top">
+      <h1>Stretch</h1>
+      <button id="open-settings" class="plain">Settings</button>
+    </div>
+  </header>
+  <section>
+    <p id="no-routines">No routines yet. Tap New routine to make your first one, then add your stretches.</p>
+    <ul id="routines" class="rows"></ul>
+    <button id="new-routine" class="wide">New routine</button>
+    <button id="open-library" class="wide">My stretches</button>
+    <p id="install" hidden>To install: tap Share in Safari, then Add to Home Screen.</p>
+    <p id="offline" role="status"></p>
+  </section>
+</main>
+
+<main id="routine" class="page" hidden>
+  <header>
+    <div class="top">
+      <button id="to-routines" class="plain">Routines</button>
+      <button id="edit-routine" class="plain">Rename or delete</button>
+    </div>
+    <h1 id="routine-name"></h1>
+    <div id="hero-figure"></div>
+    <button id="start" class="big">Start</button>
+    <p id="total"></p>
+  </header>
+  <section>
+    <p id="storage" hidden></p>
+    <p id="hint">Press and hold a stretch, then drag to move it.</p>
+    <ol id="list" class="rows"></ol>
+    <button id="add" class="wide">Add a stretch</button>
+  </section>
+</main>
+
+<main id="library" class="page" hidden>
+  <header>
+    <div class="top"><button id="from-library" class="plain">Routines</button></div>
+    <h1>My stretches</h1>
+  </header>
+  <section>
+    <p id="library-hint">Your saved stretches, ready to add to any routine. If you change a name, body area, reminder or photo, it changes in every routine.</p>
+    <p id="no-stretches">Nothing here yet. Every stretch you create is saved here, ready to add to any routine.</p>
+    <ul id="library-list" class="rows"></ul>
+    <button id="library-add" class="wide">New stretch</button>
+  </section>
+</main>
+
+<main id="player" hidden>
+  <div id="level"></div>
+  <div class="top">
+    <button id="quit" class="plain">End</button>
+    <span id="progress"></span>
+  </div>
+  <div class="now">
+    <p id="phase"></p>
+    <h2 id="name"></h2>
+    <p id="note"></p>
+  </div>
+  <div id="figure"></div>
+  <div id="count" role="timer"></div>
+  <p id="next"></p>
+  <div class="controls">
+    <button id="back">Back</button>
+    <button id="pause" class="big">Pause</button>
+    <button id="skip">Skip</button>
+  </div>
+</main>
+
+<main id="done" hidden>
+  <div id="done-figure"></div>
+  <h2>All done</h2>
+  <p id="done-text"></p>
+  <button id="finish" class="big">Back to routine</button>
+</main>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <form method="dialog">
+    <div class="top"><h2 id="editor-title"></h2><button class="plain" id="save" value="save">Save</button></div>
+    <label for="f-name">Name</label>
+    <input id="f-name" maxlength="40" autocomplete="off" required>
+    <fieldset class="area"><legend>Body area</legend>
+      <label><input type="radio" name="area" id="f-upper" value="upper">Upper body</label>
+      <label><input type="radio" name="area" id="f-lower" value="lower">Lower body</label>
+    </fieldset>
+    <label for="f-secs">Hold for</label>
+    <div class="stepper">
+      <button type="button" id="less" aria-label="5 seconds less">−</button>
+      <span><input id="f-secs" type="number" inputmode="numeric" min="5" max="600" required> seconds</span>
+      <button type="button" id="more" aria-label="5 seconds more">+</button>
+    </div>
+    <label class="switch" for="f-sides">Do each side separately<input id="f-sides" type="checkbox"></label>
+    <label for="f-note">Reminder to show while stretching</label>
+    <input id="f-note" maxlength="90" autocomplete="off">
+    <fieldset><legend>Picture</legend>
+      <div id="photo"></div>
+      <p id="credit"></p>
+      <label for="f-link">Paste an image address</label>
+      <div class="link"><input id="f-link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" id="use-link">Add</button></div>
+      <p id="link-status" role="status"></p>
+      <button type="button" id="drop-photo" class="wide">Remove photo</button>
+    </fieldset>
+    <div class="row" id="existing">
+      <button type="button" id="up">Move up</button>
+      <button type="button" id="down">Move down</button>
+      <button type="button" id="remove">Delete</button>
+    </div>
+    <button type="button" id="cancel" class="wide">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="picker" aria-labelledby="picker-title">
+  <div class="top"><h2 id="picker-title">Add a stretch</h2><button id="picker-close" class="plain">Cancel</button></div>
+  <button id="picker-new" class="wide">New stretch</button>
+  <p>Or choose from My stretches:</p>
+  <ul id="picker-list" class="rows"></ul>
+</dialog>
+
+<dialog id="routine-editor" aria-labelledby="routine-title">
+  <form method="dialog">
+    <div class="top"><h2 id="routine-title"></h2><button class="plain">Save</button></div>
+    <label for="r-name">Name</label>
+    <input id="r-name" maxlength="40" autocomplete="off" required>
+    <button type="button" id="r-remove" class="wide">Delete this routine</button>
+    <button type="button" id="r-cancel" class="wide">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog">
+    <div class="top"><h2 id="settings-title">Settings</h2><button class="plain">Done</button></div>
+    <label for="s-gap">Time to get into position</label>
+    <select id="s-gap">
+      <option value="3">3 seconds</option><option value="5">5 seconds</option>
+      <option value="10">10 seconds</option><option value="15">15 seconds</option>
+      <option value="20">20 seconds</option>
+    </select>
+    <label class="switch" for="s-sound">Chimes<input id="s-sound" type="checkbox"></label>
+    <label class="switch" for="s-voice">Say each stretch out loud<input id="s-voice" type="checkbox"></label>
+    <p>To hear chimes, turn your iPhone's silent mode off.</p>
+    <p class="heading">Backup</p>
+    <div class="row two">
+      <button type="button" id="backup">Back up</button>
+      <button type="button" id="restore">Restore</button>
+    </div>
+    <p id="backup-status" role="status">Saves your routines, stretches and photos to one file. Use it to move them to another device.</p>
+    <input type="file" id="restore-file" accept=".json,application/json" hidden>
+  </form>
+</dialog>
+
+<dialog id="restore-ask" aria-labelledby="restore-title">
+  <form method="dialog">
+    <h2 id="restore-title">Restore this backup?</h2>
+    <p id="restore-text"></p>
+    <button id="restore-yes" class="wide">Replace what is here</button>
+    <button type="button" id="restore-no" class="wide">Cancel</button>
+  </form>
+</dialog>
+
+<div id="toast" role="status" hidden><span></span><button id="undo">Undo</button></div>
+
+<script src="app.js"></script>
+</body>
+</html>
